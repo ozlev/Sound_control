@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="he">
+<head>
+<meta charset="UTF-8">
+<title>Audio Lab Web PRO – סופית</title>
+<style>
+body { font-family: Arial, sans-serif; background:#1e1e1e; color:#eee; margin:0; padding:0; }
+header { background:#272727; padding:20px; text-align:center; font-size:28px; font-weight:bold; }
+.container { padding:20px; max-width:900px; margin:auto; }
+section { margin-bottom:20px; }
+label { display:block; margin-top:10px; font-size:14px; }
+input[type=range], select { width:100%; margin-bottom:5px; }
+button { margin-top:10px; padding:10px 20px; font-size:16px; cursor:pointer; }
+.effect-desc { font-size:12px; color:#aaa; margin-bottom:5px; }
+#fileInput { margin-bottom:10px; }
+#playButton, #stopButton { margin-right:10px; }
+</style>
+</head>
+<body>
+
+<header>🎧 Audio Lab Web PRO – סופית</header>
+<div class="container">
+
+<!-- קובץ -->
+<section>
+<input type="file" id="fileInput">
+<p id="fileName">לא נבחר קובץ</p>
+</section>
+
+<!-- ניגון -->
+<section>
+<button id="playButton">▶️ נגן בזמן אמת</button>
+<button id="stopButton">⏹ עצור</button>
+</section>
+
+<!-- אפקטים -->
+<section>
+<h3>אפקטים – ניתן לשלב כמה יחד</h3>
+
+<label>Reverb – הדהוד חלל, נותן תחושת עומק ומרחב</label>
+<input type="range" id="reverb" min="0" max="1" step="0.01" value="0">
+
+<label>Echo – הד חוזר אחרי שניות ספורות, יוצר תחושת חלל רחב</label>
+<input type="range" id="echo" min="0" max="1" step="0.01" value="0">
+
+<label>Distortion – עיוות צליל, נותן אפקט “רוק” או אלקטרוניקה חריפה</label>
+<input type="range" id="distortion" min="0" max="50" step="1" value="0">
+
+<label>Bass – חיזוק תדרים נמוכים, נותן “עומק” ותחושת גוף לקול</label>
+<input type="range" id="bass" min="0" max="5" step="0.1" value="0">
+
+<label>Treble – חיזוק תדרים גבוהים, מוסיף בהירות ו”צליל חודר”</label>
+<input type="range" id="treble" min="0" max="5" step="0.1" value="0">
+
+<label>Speed – שינוי מהירות הנגינה, מתאים לקטעים קצרים או למבחן גובה קול</label>
+<input type="range" id="speed" min="0.5" max="2" step="0.01" value="1">
+
+<label>Pitch – שינוי גובה הצליל, מעלה או מוריד את הטון הכללי</label>
+<input type="range" id="pitch" min="-12" max="12" step="1" value="0">
+
+<label>Stereo / 3D / 8D – סיבוב הצליל סביב הראש, תחושה מרחבית</label>
+<input type="range" id="pan" min="-1" max="1" step="0.01" value="0">
+
+<label>Chorus – שכפול קל של הצליל עם הבדל זעיר, נותן תחושת “עובי” והרמוניה</label>
+<input type="range" id="chorus" min="0" max="1" step="0.01" value="0">
+
+<label>LoFi – דחיסה ואיכות נמוכה, קול כמו קלטת ישנה</label>
+<input type="range" id="lofi" min="0" max="1" step="0.01" value="0">
+
+<label>Reverse – ניגון לאחור</label>
+<input type="checkbox" id="reverse">
+
+<label>Robot – קול רובוטי / עיבוד אלקטרוני חזק</label>
+<input type="checkbox" id="robot">
+
+<label>Compressor / Limiter – איזון דינמי של הצליל למנוע פיקים או נפילות</label>
+<input type="range" id="compressor" min="0" max="1" step="0.01" value="0">
+
+</section>
+
+<!-- הורדה -->
+<section>
+<h3>שמירה / הורדה</h3>
+<label>בחר פורמט:</label>
+<select id="formatSelect">
+<option value="wav">WAV – איכות גבוהה</option>
+<option value="mp3">MP3 – קובץ קטן</option>
+</select>
+<button id="saveButton">💾 הורד עם האפקטים</button>
+</section>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Recorderjs/0.1.0/recorder.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.0/lame.min.js"></script>
+
+<script>
+let audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let buffer, sourceNode;
+let gainNode = audioCtx.createGain();
+let panNode = audioCtx.createStereoPanner();
+let convolver = audioCtx.createConvolver();
+let delayNode = audioCtx.createDelay();
+let distortionNode = audioCtx.createWaveShaper();
+let bassFilter = audioCtx.createBiquadFilter(); bassFilter.type="lowshelf";
+let trebleFilter = audioCtx.createBiquadFilter(); trebleFilter.type="highshelf";
+let chorusGain = audioCtx.createGain();
+let lofiNode = audioCtx.createBiquadFilter(); lofiNode.type="lowpass";
+let compressorNode = audioCtx.createDynamicsCompressor();
+
+gainNode.connect(panNode); panNode.connect(audioCtx.destination);
+
+// Load file
+document.getElementById('fileInput').addEventListener('change', function(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev){
+    audioCtx.decodeAudioData(ev.target.result, function(buf){ buffer=buf; document.getElementById('fileName').textContent=file.name; });
+  };
+  reader.readAsArrayBuffer(file);
+});
+
+function makeDistortionCurve(amount){
+  let k=typeof amount==='number'?amount:50; let n_samples=44100;
+  let curve=new Float32Array(n_samples); let deg=Math.PI/180;
+  for(let i=0;i<n_samples;i++){ let x=i*2/n_samples-1; curve[i]=((3+k)*x*20*deg)/(Math.PI+k*Math.abs(x)); }
+  return curve;
+}
+
+function createSource(){
+  if(!buffer) return;
+  if(sourceNode) sourceNode.disconnect();
+  sourceNode = audioCtx.createBufferSource();
+  sourceNode.buffer = buffer;
+
+  distortionNode.curve = makeDistortionCurve(parseFloat(document.getElementById('distortion').value));
+  panNode.pan.value = parseFloat(document.getElementById('pan').value);
+  delayNode.delayTime.value = parseFloat(document.getElementById('echo').value);
+
+  let reverb = parseFloat(document.getElementById('reverb').value);
+  let ir = audioCtx.createBuffer(2, buffer.length, buffer.sampleRate);
+  for(let c=0;c<2;c++){
+    let d = ir.getChannelData(c);
+    for(let i=0;i<d.length;i++){ d[i]=(i<d.length*reverb)? Math.random()*0.2-0.1:0; }
+  }
+  convolver.buffer=ir;
+
+  bassFilter.gain.value = parseFloat(document.getElementById('bass').value);
+  trebleFilter.gain.value = parseFloat(document.getElementById('treble').value);
+  chorusGain.gain.value = parseFloat(document.getElementById('chorus').value);
+  lofiNode.frequency.value = 5000 - 4000*parseFloat(document.getElementById('lofi').value);
+  compressorNode.threshold.value = -50 + parseFloat(document.getElementById('compressor').value)*50;
+
+  // Connect chain
+  sourceNode.connect(distortionNode);
+  distortionNode.connect(bassFilter);
+  bassFilter.connect(trebleFilter);
+  trebleFilter.connect(convolver);
+  convolver.connect(delayNode);
+  delayNode.connect(chorusGain);
+  chorusGain.connect(lofiNode);
+  lofiNode.connect(compressorNode);
+  compressorNode.connect(gainNode);
+
+  // Reverse
+  if(document.getElementById('reverse').checked){
+    for(let c=0;c<buffer.numberOfChannels;c++){ Array.prototype.reverse.call(buffer.getChannelData(c)); }
+  }
+  // Robot
+  if(document.getElementById('robot').checked){
+    for(let c=0;c<buffer.numberOfChannels;c++){
+      let d = buffer.getChannelData(c); for(let i=0;i<d.length;i++){ d[i]=Math.sign(d[i])*Math.sqrt(Math.abs(d[i])); }
+    }
+  }
+
+  sourceNode.start();
+}
+
+document.getElementById('playButton').addEventListener('click', createSource);
+document.getElementById('stopButton').addEventListener('click', function(){ if(sourceNode) sourceNode.stop(); });
+
+// Export WAV / MP3
+document.getElementById('saveButton').addEventListener('click', function(){
+  if(!buffer){ alert("נא לבחור קודם קובץ"); return; }
+  let format = document.getElementById('formatSelect').value;
+  let recSource = audioCtx.createBufferSource();
+  recSource.buffer = buffer;
+  let recorder = new Recorder(gainNode);
+  recSource.connect(gainNode);
+  recSource.start(0);
+  recorder.record();
+  setTimeout(()=>{ 
+    recorder.stop(); 
+    recorder.exportWAV(function(blob){
+      if(format==='mp3'){
+        let reader = new FileReader();
+        reader.onload = function(){
+          let wavData = new Uint8Array(this.result);
+          let mp3Encoder = new lamejs.Mp3Encoder(2, audioCtx.sampleRate, 128);
+          let samples = new Int16Array(wavData.buffer);
+          let mp3Data = [];
+          let chunkSize=1152;
+          for(let i=0;i<samples.length;i+=chunkSize){
+            let left = samples.subarray(i,i+chunkSize);
+            let right = samples.subarray(i,i+chunkSize);
+            let mp3buf = mp3Encoder.encodeBuffer(left,right);
+            if(mp3buf.length>0) mp3Data.push(mp3buf);
+          }
+          let mp3buf = mp3Encoder.flush();
+          if(mp3buf.length>0) mp3Data.push(mp3buf);
+          let blobMp3 = new Blob(mp3Data,{type:"audio/mp3"});
+          let url=URL.createObjectURL(blobMp3);
+          let a=document.createElement('a'); a.href=url; a.download="output.mp3"; a.click();
+        };
+        reader.readAsArrayBuffer(blob);
+      } else {
+        let url = URL.createObjectURL(blob);
+        let a = document.createElement('a'); a.href=url; a.download="output.wav"; a.click();
+      }
+    });
+  }, buffer.duration*1000+500);
+});
+</script>
+</body>
+</html>
